@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ज़ॉम्बी नाइफ़ 3D</title>
+<meta name="claude:search" content="A 3D-style zombie knife throwing game in Hindi. Name and customize your character, move with a floating joystick, turn into side lanes, use guns, land headshots, beat bosses every 10 levels and unlock knives.">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0}
+body{background:#10151f;color:#fff;font-family:system-ui,sans-serif;display:flex;justify-content:center;align-items:center}
+#wrap{position:relative;width:100%;height:100%}
+#wrap.rot{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
+#rot{position:absolute;right:8px;top:36px}
+canvas#c{width:100%;height:100%;touch-action:none}
+#menu{position:absolute;inset:0;overflow:auto;background:#10151ff2;text-align:center;padding:8px;box-sizing:border-box}
+#menu h1{margin:4px;color:#a5e06a;font-size:24px}
+#menu p{margin:6px}
+.row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
+button,input{font:inherit;font-size:14px;color:#fff;background:#2b3648;border:2px solid transparent;border-radius:8px;padding:7px 10px}
+button.on{border-color:#ffd23f}
+button:disabled{opacity:.4}
+.sw{width:34px;height:34px;padding:0}
+#fire,#aim{position:absolute;border-radius:50%;padding:0;touch-action:none;user-select:none;-webkit-user-select:none;display:grid;place-items:center}
+#fire{right:18px;bottom:52px;width:88px;height:88px;border:3px solid #ffd9a0;background:radial-gradient(circle at 35% 30%,#ffb347,#e0451f 55%,#7a1408);box-shadow:0 0 0 6px #0006,0 0 22px #ff6a2bcc}
+#fire:active{transform:scale(.92)}
+#aim{right:118px;bottom:104px;width:58px;height:58px;border:2px solid #fff9;background:#10151f99}
+#swap{position:absolute;right:24px;bottom:170px;width:58px;height:58px;padding:0;border-radius:50%;border:2px solid #ffd23f;background:#10151fcc;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none}
+#shield{position:absolute;right:118px;bottom:32px;width:60px;height:60px;padding:0;border-radius:50%;border:2px solid #6fc3ff;background:#10151fcc;font-size:28px;touch-action:none;user-select:none;-webkit-user-select:none}
+#aim.on{border-color:#ff3b30;background:#e6394666;box-shadow:0 0 14px #ff3b30}
+svg{pointer-events:none}
+#play{background:#c0392b;font-size:18px;width:80%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="gl" style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+<canvas id="c" style="position:absolute;inset:0" width="720" height="1280" aria-label="ज़ॉम्बी पर टैप करके चाकू फेंकें"></canvas>
+<button id="aim" aria-label="निशाना लॉक"><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#fff" stroke-width="2.5"><circle cx="17" cy="17" r="10"/><path d="M17 2v9M17 23v9M2 17h9M23 17h9"/></svg></button>
+<button id="fire" aria-label="फ़ायर"><svg width="46" height="46" viewBox="0 0 24 24" fill="#fff"><path d="M12 1c3 3 4 6 4 9v7H8v-7c0-3 1-6 4-9zM8 19h8v3H8z"/></svg></button>
+<button id="rot" aria-label="स्क्रीन घुमाएँ">⟳ टेढ़ा</button>
+<button id="swap">🔫</button>
+<button id="shield" aria-label="ढाल">🛡️</button>
+<div id="menu">
+<h1>ज़ॉम्बी नाइफ़ 3D</h1>
+<p id="msg"></p>
+<p id="coins"></p>
+<canvas id="pv" width="140" height="150" aria-label="आपका कैरेक्टर"></canvas><br>
+<input id="name" maxlength="12" placeholder="अपना नाम लिखें" aria-label="अपना नाम">
+<div class="row" id="skin" aria-label="त्वचा"></div>
+<div class="row" id="shirt" aria-label="शर्ट"></div>
+<div class="row" id="hat"></div>
+<div class="row" id="knife"></div>
+<button id="play"></button>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const c=$('c'),g=c.getContext('2d');let F=300,HOR=220,W=360,H=640,rot=false;
+const TAU=Math.PI*2,CAM=3,PZ=3,ZSPEED=2.2;
+// नाम, रंग, ताक़त, अंतर, अनलॉक लेवल, आर-पार
+const K=[['लोहा','#dfe7ea',1,.35,0,1],['सोना','#ffd23f',1,.24,3,1],['बर्फ़','#7fe0ff',2,.3,6,1],
+ ['आग','#ff6a2b',2,.24,10,1],['बिजली','#c59bff',2,.18,15,2],['ड्रैगन','#ff3b5c',4,.22,20,3],
+ ['पिस्तौल','#cfd3d8',2,.3,0,1,1],['शॉटगन','#ff9f43',2,.8,0,1,2],['राइफ़ल','#6ee7a8',2,.5,0,2,3],['AK-47','#3a3d42',2,.13,0,1,4],['स्नाइपर','#4f6b3a',9,1.1,0,4,5]];
+const SKIN=['#f4c7a1','#d99a6c','#a86b45','#6e442c'],SHIRT=['#2f80ed','#e63946','#2a9d5b','#8e44ad','#222'],HAT=['बाल','टोपी','हेलमेट','ताज'];
+const save={done:0,xp:0,knife:0,name:'',skin:0,shirt:0,hat:0,coins:0,own:[]};
+try{
+  const now=localStorage.getItem('zombieKnife2');
+  if(now)Object.assign(save,JSON.parse(now));
+  else{const o=JSON.parse(localStorage.getItem('zombieKnife'))||{};for(const k of ['name','skin','shirt','hat'])if(o[k]!==undefined)save[k]=o[k]}
+}catch(e){}
+const store=()=>{try{localStorage.setItem('zombieKnife2',JSON.stringify(save))}catch(e){}};
+const PRICE={6:100,7:300,8:500,9:800,10:1200},MAXHP=200;
+const box=(x,y,w,h,col,q=g)=>{q.fillStyle=col;q.fillRect(x,y,w,h)};
+const dot=(x,y,r,col,q=g)=>{q.fillStyle=col;q.beginPath();q.arc(x,y,r,0,TAU);q.fill()};
+const poly=(pts,col,q=g)=>{q.fillStyle=col;q.beginPath();pts.forEach((p,i)=>i?q.lineTo(...p):q.moveTo(...p));q.fill()};
+function text(s,x,y,size,col='#fff'){
+  g.font=`800 ${size}px system-ui,sans-serif`;g.textAlign='center';
+  g.lineWidth=3;g.strokeStyle='#000';g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y);
+}
+function options(id,list,key,style){
+  $(id).replaceChildren(...list.map((v,i)=>{
+    const b=document.createElement('button');style(b,v,i);
+    b.setAttribute('aria-pressed',save[key]===i);
+    if(save[key]===i)b.classList.add('on');
+    b.onclick=()=>{save[key]=i;store();menu()};
+    return b;
+  }));
+}
+function menu(msg){
+  state='menu';joy=null;$('menu').hidden=false;
+  if(msg!==undefined)$('msg').textContent=msg+'  XP: '+save.xp;
+  const color=(b,v,i)=>{b.className='sw';b.style.background=v;b.setAttribute('aria-label','रंग '+(i+1))};
+  options('skin',SKIN,'skin',color);options('shirt',SHIRT,'shirt',color);
+  options('hat',HAT,'hat',(b,v)=>b.textContent=v);
+  $('coins').textContent='🪙 '+save.coins+' कॉइन';
+  $('knife').replaceChildren(...K.map((k,i)=>{
+    const b=document.createElement('button'),price=PRICE[i];
+    const open=price?save.own.includes(i):save.done>=k[4];
+    b.textContent=open?k[0]:price?k[0]+' 🪙'+price:k[0]+' (लेवल '+k[4]+')';
+    b.style.color=k[1]==='#3a3d42'?'#fff':k[1];
+    b.disabled=!open&&!(price&&save.coins>=price);
+    if(save.knife===i)b.classList.add('on');
+    b.onclick=()=>{if(!open){save.coins-=price;save.own.push(i)}save.knife=i;store();menu()};
+    return b;
+  }));
+  if(typeof pren!=='undefined')dress();
+  const n=save.done+1;$('play').textContent=(n%10?'लेवल ':'बॉस लेवल ')+n+' खेलें';
+}
+$('name').value=save.name;
+$('name').oninput=e=>{save.name=e.target.value;store()};
+
+let state,level,z,knives,pops,hp,kills,need,spawn,cool,boss,joy=null,dist=0,me=0,junction=24,turn=0,dir=0,street=0;
+$('play').onclick=()=>{
+  level=save.done+1;z=[];knives=[];pops=[];hp=MAXHP;kills=0;spawn=.3;cool=0;boss=null;
+  need=Math.min(6+level*2,30);
+  if(level%10===0){
+    need=1;const h=4.5*level;
+    boss={x:0,z:24,size:2.1,hp:h,max:h,coin:200,boss:true,t:0};z.push(boss);
+  }
+  state='play';$('menu').hidden=true;if(!K[save.knife][6])blade=save.knife;swapLabel();bits=[];pending=goal=null;firing=false;thr=9;yaw=pitch=0;foes=[];shieldT=shieldCd=0;me=0;junction=24;turn=0;street=0;
+};
+function addZombie(at){
+  const h=Math.min(2+Math.floor(level/6),6),r=Math.random();
+  const kind=level>=5&&r<.15?'tank':level>=3&&r<.35?'runner':level>=2&&r<.65?'hammer':'walker';
+  const [hp,size,v,coin]={walker:[h,1,1,10],hammer:[h+2,1.05,.85,20],runner:[1,.8,1.8,10],tank:[h*3,1.4,.6,30]}[kind];
+  z.push({x:Math.random()*3.6-1.8,z:at,kind,hammer:kind==='hammer',size,v,coin,hp,max:hp,t:Math.random()*9});
+}
+const taps=new Map();
+const at=e=>{const r=c.getBoundingClientRect(),u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height;return rot?[v*W,(1-u)*H]:[u*W,v*H]};
+let foes=[],shieldT=0,shieldCd=0,aimRed=false,lock=false,firing=false,goal=null,thr=9,pending=false,bits=[],yaw=0,pitch=0;
+// स्क्रीन के बीच (निशाने) से निकलती किरण
+function aimPoint(){
+  ray.far=60;ray.setFromCamera({x:0,y:0},cam);
+  const hit=ray.intersectObjects(zg.children,true)[0];
+  if(hit)return{p:hit.point,red:true};
+  const p=ray.ray.intersectPlane(floor,new T.Vector3());
+  return{p:p&&p.distanceTo(cam.position)<40?p:ray.ray.at(30,new T.Vector3()),red:false};
+}
+function lockAim(dt=.016){
+  if(!lock)return;
+  const m=z.filter(m=>m.z>PZ&&m.z<22).sort((a,b)=>a.z-b.z)[0];if(!m)return;
+  const d=new T.Vector3(m.x,m.size,-m.z).sub(cam.position).normalize(),k=Math.min(1,dt*12);
+  const turnBy=Math.atan2(-d.x,-d.z)-yaw;
+  yaw+=Math.atan2(Math.sin(turnBy),Math.cos(turnBy))*k;pitch+=(Math.asin(d.y)-pitch)*k;
+}
+function shoot(){
+  if(cool>0||pending||shieldT>0)return;
+  cool=K[save.knife][3]+(K[save.knife][6]?0:.18);thr=0;
+  if(K[save.knife][6])launch();else pending=true;
+}
+function launch(){
+  pending=false;
+  const k=K[save.knife],t=k[6]||0,target=aimPoint().p;
+  const from=new T.Vector3(me+Math.cos(yaw)*.45,1.6,-PZ-Math.sin(yaw)*.45);
+  const dir=target.clone().sub(from).normalize();
+  for(const [turnBy,delay] of t===2?[[-.035,0],[0,0],[.035,0]]:t===3?[[0,0],[0,.05],[0,.1]]:[[0,0]])
+    knives.push({p:from.clone(),d:dir.clone().applyAxisAngle(up,turnBy),wait:delay,life:1,k,left:k[5],hit:new Set()});
+}
+// कहीं भी (दाईं ओर) खिसकाएँ = कैमरा घूमे, बाईं ओर = जॉयस्टिक, सड़क पर टैप = वहाँ चलें
+c.onpointerdown=e=>{if(state==='play'){c.setPointerCapture(e.pointerId);const p=at(e);taps.set(e.pointerId,{start:p,last:p,moved:false})}};
+c.onpointermove=e=>{
+  const t=taps.get(e.pointerId);if(!t)return;
+  const p=at(e),dx=p[0]-t.start[0],dy=p[1]-t.start[1],d=Math.hypot(dx,dy);
+  if(d>10)t.moved=true;
+  if(t.moved&&!joy&&t.start[0]<W/2)joy={id:e.pointerId,ox:t.start[0],oy:t.start[1],x:0,y:0};
+  if(joy&&joy.id===e.pointerId){const m=Math.max(d,45);joy.x=dx/m;joy.y=dy/m}
+  else if(t.moved){
+    lock=false;$('aim').classList.remove('on');
+    const sens=aimRed?.0035:.0065;yaw-=(p[0]-t.last[0])*sens;pitch=Math.max(-.6,Math.min(.45,pitch-(p[1]-t.last[1])*sens*.7));
+  }
+  t.last=p;
+};
+c.onpointerup=c.onpointercancel=e=>{
+  const t=taps.get(e.pointerId);taps.delete(e.pointerId);
+  if(joy&&joy.id===e.pointerId){joy=null;return}
+  if(!t||t.moved||e.type==='pointercancel'||state!=='play')return;
+  ray.far=60;ray.setFromCamera({x:t.start[0]/W*2-1,y:1-t.start[1]/H*2},cam);
+  const p=ray.ray.intersectPlane(floor,new T.Vector3());
+  if(p)goal={x:Math.max(-1.7,Math.min(1.7,p.x)),left:Math.max(-6,Math.min(15,-p.z-PZ))};
+};
+// चाकू ⇄ शॉटगन
+let blade=K[save.knife][6]?0:save.knife;
+function swap(){
+  if(state!=='play')return;
+  if(!K[save.knife][6])blade=save.knife;
+  const list=[blade,...Object.keys(PRICE).map(Number).filter(i=>save.own.includes(i))];
+  if(list.length<2){pops.push({s:'दुकान से गन खरीदें',p:new T.Vector3(me,2.6,-PZ-1),t:1.5});return}
+  save.knife=list[(list.indexOf(save.knife)+1)%list.length];
+  pending=false;thr=9;cool=.25;firing=false;store();dress();swapLabel();
+}
+function swapLabel(){$('swap').textContent=K[save.knife][6]?K[save.knife][0]:'🗡️ चाकू'}
+$('swap').onpointerdown=swap;
+$('shield').onpointerdown=()=>{if(state==='play'&&shieldCd<=0){shieldT=3;shieldCd=7;pending=false}};
+$('swap').onpointerdown=swap;
+const fb=$('fire');
+fb.onpointerdown=e=>{fb.setPointerCapture(e.pointerId);firing=true;shoot()};
+fb.onpointerup=fb.onpointercancel=fb.onlostpointercapture=()=>firing=false;
+fb.oncontextmenu=e=>e.preventDefault();
+$('aim').onpointerdown=()=>{lock=!lock;$('aim').classList.toggle('on',lock);lockAim()};
+const keys={};
+addEventListener('keydown',e=>{if((e.key==='q'||e.key==='Q')&&!e.repeat&&e.target.tagName!=='INPUT')swap()});
+onkeydown=e=>{if(e.target.tagName!=='INPUT')keys[e.key]=1};
+onkeyup=e=>keys[e.key]=0;
+function end(won){
+  let msg='ज़ॉम्बीज़ जीत गए। फिर कोशिश करें।';
+  if(won){
+    const nk=K.filter(k=>k[4]===level).map(k=>k[0]).join(', ');save.done=level;
+    msg='लेवल '+level+' पार!'+(nk?' नया हथियार: '+nk:'');
+  }
+  store();menu(msg);
+}
+function update(dt){
+  cool-=dt;spawn-=dt;
+  const ix=joy?joy.x:(keys.ArrowRight||0)-(keys.ArrowLeft||0),iy=joy?joy.y:(keys.ArrowDown||0)-(keys.ArrowUp||0);
+  // चलने की दिशा कैमरे के हिसाब से
+  let vx=(Math.sin(yaw)*iy+Math.cos(yaw)*ix)*5.5,move=(-Math.cos(yaw)*iy+Math.sin(yaw)*ix)*5.5;
+  if(ix||iy)goal=null;
+  if(goal){
+    const dx=goal.x-me,fw=Math.max(-5.5*dt,Math.min(5.5*dt,goal.left));
+    vx=Math.sign(dx)*Math.min(Math.abs(dx)/dt,5.5);move=fw/dt;goal.left-=fw;
+    if(Math.abs(dx)<.05&&Math.abs(goal.left)<.05)goal=null;
+  }
+  me=Math.max(-1.7,Math.min(1.7,me+vx*dt));dist+=move*dt;
+  turn=Math.max(0,turn-dt);
+  junction-=move*dt;if(junction<0)junction+=24;if(junction>30)junction-=24;
+  if(junction>1.5&&junction<6&&Math.abs(vx)>2&&Math.abs(me)>=1.69&&Math.sign(vx)===Math.sign(me)){
+    dir=Math.sign(vx);street+=dir;turn=.5;me=0;junction=24;knives=[];goal=null;yaw=0;
+    for(const m of z)m.z=Math.min(m.z+8,24);
+  }
+  thr+=dt;if(pending&&thr>=.18)launch();
+  lockAim(dt);if(firing)shoot();
+  if(spawn<=0){
+    if(boss){addZombie(boss.z);spawn=boss.hp<boss.max/2?2:3}
+    else if(kills+z.length<need){addZombie(22);spawn=Math.max(1.8-level*.04,.7)}
+  }
+  for(const m of z){
+    m.t+=dt;
+    m.z-=((m.boss?(m.hp<m.max/2?1.3:.7):ZSPEED*m.v)+move)*dt;
+    if(m.z<10){const d=me-m.x;m.x+=Math.sign(d)*Math.min(Math.abs(d),(m.boss?1.2:.8)*dt)}
+  }
+  shieldT-=dt;shieldCd-=dt;
+  for(const m of z){
+    const d=m.z-PZ;m.fire=(m.fire??1+Math.random()*2)-dt;
+    if(!(m.hammer||m.boss)||m.fire>0||d<3||d>12)continue;
+    m.fire=m.boss?1.6:3.5+Math.random()*2;
+    const p=new T.Vector3(m.x,1.5*m.size,-m.z);
+    foes.push({p,v:new T.Vector3(me,1.2,-PZ).sub(p).setLength(9)});
+  }
+  foes=foes.filter(f=>{
+    f.p.addScaledVector(f.v,dt);f.p.z+=move*dt;
+    if(Math.hypot(f.p.x-me,f.p.z+PZ)<.6&&f.p.y<2.2){
+      const front=Math.sin(yaw)*f.v.x+Math.cos(yaw)*f.v.z>0;
+      if(!(shieldT>0&&front))hp-=10;
+      return false;
+    }
+    return f.p.y>0&&f.p.distanceTo(cam.position)<40;
+  });
+  scene.updateMatrixWorld();
+  for(const n of knives){
+    if((n.wait-=dt)>0)continue;
+    const speed=n.k[6]?130:35,step=speed*dt;
+    ray.set(n.p,n.d);ray.far=step;
+    for(const h of ray.intersectObjects(zg.children,true)){
+      let o=h.object,head=false;
+      while(!o.userData.m){if(o.userData.isHead)head=true;o=o.parent}
+      const m=o.userData.m;
+      if(!n.left||m.hp<=0||n.hit.has(m))continue;
+      n.hit.add(m);n.left--;
+      m.hp-=head?(m.boss?n.k[2]*3:m.hp):n.k[2];
+      if(head)pops.push({s:'हेडशॉट!',p:h.point.clone(),t:.9});
+      for(let i=0;i<8;i++)bits.push({x:h.point.x,y:h.point.y,z:-h.point.z,vx:Math.random()*3-1.5,vy:Math.random()*3,t:.5});
+      if(m.hp<=0){
+        save.xp+=m.boss?500:head?20:10;
+        save.coins+=m.coin;pops.push({s:'+'+m.coin+' 🪙',p:new T.Vector3(m.x,1.3*m.size,-m.z),t:.9});
+        if(!boss)kills++;else if(m.boss)kills=1;
+      }
+    }
+    n.p.addScaledVector(n.d,step);n.life-=dt;
+  }
+  knives=knives.filter(n=>n.left&&n.life>0&&n.p.y>0);
+  pops=pops.filter(p=>(p.t-=dt,p.p.y+=dt,p.t>0));
+  z=z.filter(m=>{
+    if(m.hp<=0)return false;
+    if(m.z>PZ+.3)return true;
+    if(shieldT>0&&Math.abs(m.x-me)<.8){m.z+=4;return true} // ढाल से धक्का
+    if(m.boss||Math.abs(m.x-me)<.8){hp-=m.boss?100:20;return false}
+    return m.z>-8;
+  });
+  if(hp<=0)end(false);else if(kills>=need)end(true);
+}
+function screen(v){const q=v.clone().project(cam);return q.z<1?[(q.x+1)*W/2,(1-q.y)*H/2]:null}
+function draw(){
+  g.clearRect(0,0,W,H);
+  for(const m of z){
+    if(m.boss)continue;const p=screen(new T.Vector3(m.x,2.05*m.size,-m.z));if(!p||m.z>18)continue;
+    box(p[0]-18,p[1],36,5,'#400');box(p[0]-18,p[1],36*Math.max(m.hp,0)/m.max,5,'#ff3b30');
+    text(Math.max(m.hp,0)*50+' HP',p[0],p[1]-3,9);
+  }
+  const red=aimRed=aimPoint().red,ax=W/2,ay=H/2;
+  g.strokeStyle=red?'#ff2020':'#ffffff';g.lineWidth=2.5;g.beginPath();g.arc(ax,ay,9,0,TAU);
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){g.moveTo(ax+dx*6,ay+dy*6);g.lineTo(ax+dx*16,ay+dy*16)}
+  g.stroke();dot(ax,ay,1.5,red?'#ff2020':'#fff');
+  const nm=screen(new T.Vector3(me,2.3,-PZ));if(nm)text(save.name||'खिलाड़ी',nm[0],nm[1],13,'#ffd23f');
+  for(const p of pops){const q=screen(p.p);if(q)text(p.s,q[0],q[1],22,'#ff4d4d')}
+  if(junction>1.5&&junction<6)text('◀ गली में मुड़ें ▶',W/2,110,18,'#ffd23f');
+  if(turn>0){g.fillStyle=`rgba(0,0,0,${turn*2})`;g.fillRect(0,0,W,H);text(dir<0?'⬅ बाईं गली':'दाईं गली ➡',W/2,H/2,26)}
+  if(!joy){dot(80,H-90,42,'#ffffff22');dot(80,H-90,18,'#ffffff55')}
+  else{dot(joy.ox,joy.oy,45,'#ffffff44');dot(joy.ox+joy.x*45,joy.oy+joy.y*45,20,'#ffffffcc')}
+  text('लेवल '+level,45,26,15);text(boss?'बॉस को मारें':'ज़ॉम्बी '+kills+'/'+need,W/2,26,15);text('XP '+save.xp,W-48,26,15);
+  text(Math.round(fps)+' FPS',34,46,11,'#9f9');
+  $('shield').style.opacity=shieldCd>0&&shieldT<=0?.4:1;
+  box(W/2-100,H-25,200,12,'#444');box(W/2-100,H-25,Math.max(hp,0),12,'#4cd964');
+  text('HP '+Math.max(hp,0)+' / '+MAXHP,W/2,H-15,11);
+  text('🪙 '+save.coins,W-48,46,14,'#ffd23f');
+  if(boss){box(W/2-140,40,280,9,'#444');box(W/2-140,40,280*Math.max(boss.hp,0)/boss.max,9,'#ff3b30');text('बॉस '+Math.ceil(Math.max(boss.hp,0)*50)+' HP',W/2,62,12)}
+}
+let last=performance.now();
+function loop(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(state==='play')update(dt);
+  world(dt);
+  if(state==='play')draw();else g.clearRect(0,0,W,H);
+  requestAnimationFrame(loop);
+}
+// ---------- 3D दुनिया (three.js) ----------
+const T=THREE,cube=new T.BoxGeometry(1,1,1),ball=new T.SphereGeometry(1,12,10),
+  cone=new T.ConeGeometry(1,1,4),cyl=new T.CylinderGeometry(1,1,1,8),mats={};
+const mat=col=>mats[col]||(mats[col]=new T.MeshLambertMaterial({color:col}));
+function part(p,geo,col,sx,sy,sz,x=0,y=0,zz=0){
+  const m=new T.Mesh(geo,mat(col));m.scale.set(sx,sy,sz);m.position.set(x,y,zz);
+  m.castShadow=m.receiveShadow=true;p.add(m);return m;
+}
+const grp=(p,x=0,y=0,zz=0)=>{const o=new T.Group();o.position.set(x,y,zz);p.add(o);return o};
+const sun=(sc,sky,ground,power)=>{
+  sc.add(new T.HemisphereLight(sky,ground,.75));
+  const l=new T.DirectionalLight('#fff2d6',power);l.position.set(6,12,2);sc.add(l);return l;
+};
+// इंसानी ढाँचा: कंधे और कूल्हे से घूमने वाले हाथ-पैर
+const taper=new T.CylinderGeometry(1,.78,1,12);
+function body(p,skin,shirt,pants){
+  const o=grp(p),u={};
+  u.torso=grp(o,0,.72);part(u.torso,taper,shirt,.31,.6,.19,0,.34);part(u.torso,ball,shirt,.31,.14,.19,0,.62);
+  part(u.torso,cyl,'#2a1d14',.25,.08,.16,0,.04);part(u.torso,cyl,skin,.08,.12,.08,0,.75);
+  u.head=grp(u.torso,0,.9);u.head.userData.isHead=true;part(u.head,ball,skin,.21,.24,.22);
+  for(const x of [-.21,.21])part(u.head,ball,skin,.04,.06,.04,x,0);
+  for(const [k,x] of [['armL',-.38],['armR',.38]]){
+    u[k]=grp(u.torso,x,.6);part(u[k],ball,shirt,.11,.11,.11);part(u[k],cyl,shirt,.085,.3,.085,0,-.15);
+    part(u[k],cyl,skin,.065,.34,.065,0,-.46);part(u[k],ball,skin,.08,.09,.08,0,-.66);
+  }
+  for(const [k,x] of [['legL',-.14],['legR',.14]]){
+    u[k]=grp(o,x,.74);part(u[k],cyl,pants,.125,.34,.125,0,-.17);part(u[k],cyl,pants,.1,.34,.1,0,-.47);
+    part(u[k],ball,pants,.11,.11,.11,0,-.33);part(u[k],cube,'#2b2118',.2,.14,.36,0,-.67,-.06);
+  }
+  o.userData=u;return o;
+}
+function makeHero(p){
+  const o=body(p,SKIN[save.skin],SHIRT[save.shirt],'#34405a'),u=o.userData,h=u.head;
+  for(const x of [-.08,.08])part(h,ball,'#111111',.03,.03,.02,x,.03,-.21);
+  part(h,ball,SKIN[save.skin],.04,.05,.05,0,-.04,-.22);
+  part(u.torso,cube,'#4a5230',.4,.44,.18,0,.36,.25);part(u.torso,cube,'#343a22',.28,.16,.06,0,.24,.36);
+  if(save.hat===0){part(h,cube,'#2b1b12',.46,.14,.44,0,.22);part(h,cube,'#2b1b12',.46,.34,.08,0,.04,.21)}
+  if(save.hat===1){part(h,cube,'#d62828',.46,.16,.44,0,.25);part(h,cube,'#9d1c1c',.4,.05,.22,0,.19,-.3)}
+  if(save.hat===2)part(h,ball,'#6b7b52',.3,.24,.3,0,.17);
+  if(save.hat===3){part(h,cyl,'#ffd23f',.22,.1,.22,0,.26);for(const x of [-.14,0,.14])part(h,cone,'#ffd23f',.07,.18,.07,x,.38)}
+  const k=save.knife,gun=K[k][6],hand=u.hand=grp(u.armR,0,-.66);
+  if(gun){
+    const len=[0,.32,.7,.75,.8,1.15][gun],col=K[k][1];
+    part(hand,cube,col,.1,len*.55,.14,0,-len*.25);part(hand,cyl,'#222222',.035,len*.6,.035,0,-len*.75);
+    part(hand,cube,'#222222',.08,.1,.22,0,0,.1);
+    if(gun>1)part(hand,cube,gun===4?'#8a4b2a':'#222222',.1,.3,.14,0,.2); // कुंदा
+    if(gun>2)part(hand,cube,'#1a1a1a',.07,.12,.26,0,-len*.3,.18).rotation.x=gun===4?-.4:0; // मैगज़ीन
+    if(gun===2)part(hand,cube,'#8a4b2a',.13,.2,.16,0,-len*.6);
+    if(gun===5)part(hand,cyl,'#111111',.07,.4,.07,0,-len*.25,-.14); // दूरबीन
+  }
+  else{part(hand,cube,'#8a4b2a',.08,.16,.08);part(hand,cube,K[k][1],.04,.4,.12,0,-.28)}
+  part(u.torso,cube,'#2f3a2a',.5,.42,.06,0,.36,-.2);
+  for(const a of [u.armL,u.armR]){part(a,ball,'#343a22',.15,.12,.15,0,.03);part(a,ball,'#1c1c1c',.095,.1,.095,0,-.66)}
+  for(const leg of [u.legL,u.legR])part(leg,cube,'#1c1c1c',.2,.16,.08,0,-.33,-.1);
+  const sh=u.shield=grp(o,0,1.15,-.75),glass=new T.Mesh(cube,new T.MeshLambertMaterial({color:'#6fc3ff',transparent:true,opacity:.45}));
+  glass.scale.set(1.15,1.5,.06);sh.add(glass);
+  for(const y of [-.75,.75])part(sh,cube,'#cfd8e3',1.2,.07,.09,0,y);
+  for(const x of [-.58,.58])part(sh,cube,'#cfd8e3',.07,1.55,.09,x);
+  sh.visible=false;return o;
+}
+function makeZombie(m){
+  const skin=['#8fae6b','#a3b58a','#76946a'][Math.random()*3|0];
+  const o=body(zg,skin,m.boss?'#5a1620':['#4a5568','#6b5b45','#3f5f5a','#704848'][Math.random()*4|0],'#2f2a33'),u=o.userData,h=u.head;
+  o.scale.setScalar(m.size);o.userData.m=m;
+  for(const x of [-.1,.1]){part(h,cube,'#1a0d0d',.13,.11,.02,x,.05,.2);part(h,ball,'#ff3b1f',.035,.035,.03,x,.05,.215)}
+  part(h,cube,'#3b0d0d',.24,.1,.03,0,-.13,.2);for(const x of [-.07,.04])part(h,cube,'#e8e0c0',.04,.05,.02,x,-.11,.22);
+  part(h,cube,'#2a2118',.3,.08,.34,.07,.24);part(u.torso,cube,'#7a1010',.22,.18,.02,.12,.38,.17);
+  part(u.torso,cube,skin,.14,.2,.02,-.17,.12,.17);
+  if(m.hammer||m.boss){part(u.armR,cube,'#6b4a2b',.07,.07,.6,0,-.66,.2);part(u.armR,cube,'#8d949c',.22,.34,.2,0,-.66,.5);part(h,cube,'#d9a21b',.46,.14,.46,0,.22)}
+  if(m.kind==='tank'){u.torso.scale.x=1.45;part(u.torso,cube,'#5b626b',.5,.4,.08,0,.34,.2)}
+  if(m.kind==='runner'){part(h,cube,'#c22020',.45,.07,.45,0,.12)}
+  u.torso.rotation.x=.22;h.rotation.set(-.2,0,Math.random()*.5-.25);
+  if(m.boss){for(const x of [-.2,.2])part(h,cone,'#e8e0c0',.07,.3,.07,x,.34);part(u.torso,cube,'#333333',.95,.16,.4,0,.62)}
+  return o;
+}
+const gl=$('gl'),ren=new T.WebGLRenderer({canvas:gl,antialias:true});
+let ratio=Math.min(devicePixelRatio,1.5),fps=60,slow=0;ren.setPixelRatio(ratio);ren.shadowMap.enabled=true;
+const scene=new T.Scene();scene.background=new T.Color('#8fd0f5');scene.fog=new T.Fog('#8fd0f5',22,48);
+// कैमरा ऐसा कि pt() वाले निशाने का गणित 3D से मेल खाए
+const cam=new T.PerspectiveCamera(65,1,.3,90),ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0),up=new T.Vector3(0,1,0);
+function resize(){
+  const el=$('wrap'),w=el.clientWidth||360,h=el.clientHeight||640,a=w/h;
+  if(a<1){W=360;H=360/a}else{H=360;W=360*a}
+  c.width=W*2;c.height=H*2;g.setTransform(2,0,0,2,0,0);
+  ren.setSize(w,h,false);cam.fov=a<1?70:58;cam.aspect=a;cam.updateProjectionMatrix();
+}
+onresize=resize;
+$('rot').onclick=()=>{rot=!rot;$('wrap').classList.toggle('rot',rot);resize()};
+const light=sun(scene,'#cfe8ff','#4a6b35',.8);light.castShadow=true;light.target.position.set(0,0,-12);scene.add(light.target);
+Object.assign(light.shadow.camera,{left:-14,right:14,top:20,bottom:-20});light.shadow.camera.updateProjectionMatrix();
+const flat=(col,w,y,len=140,x=0)=>part(scene,cube,col,w,.02,len,x,y,0);
+flat('#4f8a45',60,-.04);
+function tex(draw,rx,ry){
+  const cv=document.createElement('canvas');cv.width=cv.height=256;draw(cv.getContext('2d'));
+  const t=new T.CanvasTexture(cv);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t;
+}
+const noise=(q,base,n)=>{q.fillStyle=base;q.fillRect(0,0,256,256);for(let i=0;i<n;i++){q.fillStyle=Math.random()<.5?'#0003':'#fff2';q.fillRect(Math.random()*256,Math.random()*256,2,2)}};
+const roadTex=tex(q=>{
+  noise(q,'#3d4045',5000);q.fillStyle='#e8e8e0';q.fillRect(14,0,7,256);q.fillRect(235,0,7,256);
+  q.fillStyle='#f2b81c';q.fillRect(124,0,8,140);
+  q.strokeStyle='#0006';q.beginPath();q.moveTo(50,30);q.lineTo(70,70);q.lineTo(62,110);q.lineTo(90,150);q.stroke();
+},1,25);
+const walkTex=tex(q=>{noise(q,'#b9b4aa',2500);q.fillStyle='#6d685f';for(let i=0;i<256;i+=64){q.fillRect(0,i,256,3);q.fillRect(i,0,3,256)}},1,100);
+function ground(t,w,x,y){
+  const m=new T.Mesh(new T.PlaneGeometry(w,140),new T.MeshLambertMaterial({map:t}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,y,0);m.receiveShadow=true;scene.add(m);return m;
+}
+ground(roadTex,5.6,0,0);
+for(const x of [-3.5,3.5]){ground(walkTex,1.4,x,.01);part(scene,cube,'#d8d4cc',.18,.14,140,x<0?-2.85:2.85,.05,0)}
+const brick=tex(q=>{q.fillStyle='#ddd';q.fillRect(0,0,256,256);for(let r=0;r<16;r++)for(let i=-1;i<8;i++){q.fillStyle=Math.random()<.5?'#fff':'#e9e9e9';q.fillRect(i*36+(r%2)*18,r*16,34,14)}},2,2);
+const tiles=tex(q=>{noise(q,'#a84a35',1500);q.fillStyle='#5e2418';for(let r=0;r<256;r+=32){q.fillRect(0,r,256,4);for(let i=(r/32%2)*16;i<256;i+=32)q.fillRect(i,r,3,32)}},3,2);
+const bricks={},bm=col=>bricks[col]||(bricks[col]=new T.MeshLambertMaterial({color:col,map:brick}));
+const roofMat=new T.MeshLambertMaterial({map:tiles});
+const cross=part(scene,cube,'#45484e',40,.02,3.6,0,.02);
+const houses=[],zg=grp(scene),fx=grp(scene);
+ren.shadowMap.type=T.PCFSoftShadowMap;light.shadow.mapSize.set(1024,1024);
+const sky=document.createElement('canvas');sky.width=4;sky.height=256;
+const sg=sky.getContext('2d'),gr=sg.createLinearGradient(0,0,0,110);
+gr.addColorStop(0,'#2f6fd6');gr.addColorStop(1,'#cdeeff');sg.fillStyle=gr;sg.fillRect(0,0,4,256);
+scene.background=new T.CanvasTexture(sky);scene.fog=new T.Fog('#cdeeff',22,48);
+for(const [x,y] of [[-9,13],[3,16],[12,12]])for(let i=0;i<3;i++)part(scene,ball,'#ffffff',2,.9,1,x+i*1.5,y+(i&1)*.5,-45).material=new T.MeshBasicMaterial({color:'#ffffff',fog:false});
+const lamps=Array.from({length:8},(_,i)=>{
+  const o=grp(scene,i%2?3.2:-3.2);part(o,cyl,'#333a44',.06,2.6,.06,0,1.3);part(o,ball,'#ffe9a0',.18,.18,.18,0,2.7);return o;
+});
+for(let i=0;i<28;i++){
+  const side=i%2?1:-1,o=grp(scene),col=['#f2a65a','#e76f8a','#8ab6f9','#f4e285','#b79ced'][i%5];
+  part(o,cube,'#9a9a9a',2.7,.2,3.4,0,.1);
+  const walls=part(o,cube,col,2.5,2.4,3.2,0,1.4);
+  const roof=grp(o,0,3.25);roof.scale.set(2.2,1.3,2.7);const top=part(roof,cone,'#9c3d2e',1,1,1);top.rotation.y=Math.PI/4;top.material=roofMat;
+  part(o,cube,'#7b4a3a',.35,1,.35,.6*side,3.5,.7);
+  const f=-1.27*side; // सड़क की तरफ़ वाली दीवार
+  part(o,cube,'#5a3825',.06,1.35,.7,f,.85);part(o,ball,'#ffd23f',.05,.05,.05,f-.05*side,.85,.22);
+  for(const [y,wz] of [[1.3,-1],[1.3,1],[2.25,-1],[2.25,0],[2.25,1]]){
+    part(o,cube,'#ffffff',.05,.62,.66,f,y,wz);part(o,cube,'#3b6ea5',.08,.5,.54,f,y,wz);part(o,cube,'#ffffff',.1,.5,.05,f,y,wz);
+  }
+  // सामने की खिड़कियाँ
+  for(const x of [-.6,.6]){part(o,cube,'#ffffff',.66,.62,.05,x,1.5,1.62);part(o,cube,'#3b6ea5',.54,.5,.08,x,1.5,1.62)}
+  const tree=grp(o,-1.8*side,0,2.5);
+  part(tree,cyl,'#6b4a2b',.13,1.4,.13,0,.7);part(tree,ball,'#2f7d32',.7,.75,.7,0,1.8);part(tree,ball,'#43a047',.45,.5,.45,.2,2.4);
+  walls.material=bm(col);
+  houses.push({o,walls,side,i:i>>1,col:i%5});
+}
+// हल्कापन: घरों के हिस्से हिलते नहीं, और छोटे हिस्से परछाई नहीं डालते
+for(const h of houses)h.o.traverse(m=>{
+  if(m===h.o)return;m.updateMatrix();m.matrixAutoUpdate=false;
+  if(m.isMesh&&Math.min(m.scale.x,m.scale.y,m.scale.z)<.2)m.castShadow=false;
+});
+// दूर पहाड़, सूरज और सड़क किनारे झाड़ियाँ
+const far=col=>new T.MeshBasicMaterial({color:col,fog:false});
+for(let i=0;i<18;i++){
+  const a=i/18*TAU,m=part(scene,cone,'#000000',11+i%3*3,9+i%4*3,11,Math.sin(a)*68,3,Math.cos(a)*68-3);
+  m.material=far(i%2?'#7f9fc4':'#93b1d2');m.castShadow=false;
+}
+part(scene,ball,'#000000',3,3,3,30,30,-60).material=far('#fff2a8');
+const bush=new T.InstancedMesh(ball,mat('#3c9447'),60),spot=new T.Object3D(),bushes=grp(scene);
+for(let i=0;i<60;i++){
+  spot.position.set(i%2?4.3:-4.3,.2,-(i>>1)*3+45);spot.scale.set(.35,.3+(i%3)*.08,.45);spot.updateMatrix();bush.setMatrixAt(i,spot.matrix);
+}
+bush.frustumCulled=false;bushes.add(bush);
+let hero=makeHero(scene);
+const pren=new T.WebGLRenderer({canvas:$('pv'),alpha:true,antialias:true}),pscene=new T.Scene(),pcam=new T.PerspectiveCamera(36,140/150,.1,20);
+sun(pscene,'#ffffff','#555555',.6);pcam.position.set(0,1.2,3.6);
+let phero=makeHero(pscene);
+function dress(){
+  scene.remove(hero);pscene.remove(phero);hero=makeHero(scene);phero=makeHero(pscene);
+}
+let clock=0;
+function world(dt){
+  clock+=dt;
+  const off=((dist%5)+5)%5,base=Math.floor(dist/5),j=junction+PZ;
+  roadTex.offset.y=dist/5.6;walkTex.offset.y=dist/1.4;
+  cross.position.z=-j;
+  lamps.forEach((o,i)=>o.position.z=-((i>>1)*9+4-((dist%9)+9)%9));
+  for(const h of houses){
+    const d=h.i*5-off-22;
+    h.o.position.set(h.side*4.6,0,-d-1.5);h.o.visible=Math.abs(d+1.5-j)>3.5;
+    h.walls.material=bm(['#f2a65a','#e76f8a','#8ab6f9','#f4e285','#b79ced'][Math.abs(h.col+base+street*2)%5]);
+  }
+  const u=hero.userData,moving=state==='play'&&goal||state==='play'&&joy&&Math.hypot(joy.x,joy.y)>.15||state==='play'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys[k]);
+  const sw=moving?Math.sin(clock*10)*.8:0;
+  hero.position.set(state==='play'?me:0,moving?Math.abs(Math.cos(clock*10))*.07:0,-PZ);
+  const turnBy=(state==='play'?yaw:0)-hero.rotation.y;
+  hero.rotation.y+=Math.atan2(Math.sin(turnBy),Math.cos(turnBy))*Math.min(1,dt*7);
+  u.head.rotation.set(state==='play'?pitch:0,Math.max(-1,Math.min(1,Math.atan2(Math.sin(turnBy),Math.cos(turnBy))*1.5)),0);
+  u.legL.rotation.x=sw;u.legR.rotation.x=-sw;u.armL.rotation.x=-sw;
+  const gun=K[save.knife][6],live=state==='play';
+  const lerp=(a,b,t)=>a+(b-a)*Math.min(Math.max(t,0),1);
+  let arm=sw,twist=0;
+  if(live&&gun)arm=1.55+pitch+(thr<.1?.25:0);
+  else if(live&&thr<.18){arm=lerp(0,3.7,thr/.18);twist=lerp(0,-.55,thr/.18)} // हाथ पीछे
+  else if(live&&thr<.3){arm=lerp(3.7,1,(thr-.18)/.12);twist=lerp(-.55,.4,(thr-.18)/.12)} // झटके से आगे
+  else if(live&&thr<.5){arm=lerp(1,0,(thr-.3)/.2);twist=lerp(.4,0,(thr-.3)/.2)}
+  u.armR.rotation.x=arm;u.torso.rotation.y=twist;
+  u.shield.visible=live&&shieldT>0;u.shield.scale.setScalar(Math.min(1,(3-shieldT)*8+.3));
+  u.armL.rotation.z=gun?.5:0;if(gun)u.armL.rotation.x=arm;
+  if(live&&shieldT>0)u.armL.rotation.x=1.5;
+  u.hand.visible=!live||gun||thr<.18||cool<=0;
+  fx.remove(...fx.children);
+  if(live){
+    for(const n of knives){
+      if(n.wait>0)continue;
+      const o=grp(fx,n.p.x,n.p.y,n.p.z),col=n.k[1];o.lookAt(n.p.clone().add(n.d));
+      if(n.k[6])part(o,ball,col,.06,.06,.25);
+      else{const q=grp(o);part(q,cube,col,.05,.12,.42,0,0,.2);part(q,cube,'#8a4b2a',.09,.09,.22,0,0,-.12);q.rotation.x=n.life*30}
+    }
+    for(const f of foes){const o=grp(fx,f.p.x,f.p.y,f.p.z);o.rotation.x=clock*14;part(o,cube,'#6b4a2b',.08,.08,.55);part(o,cube,'#8d949c',.22,.34,.22,0,0,.3)}
+    if(gun&&thr<.06)part(fx,ball,'#ffe27a',.16,.16,.16,me+Math.cos(yaw)*.45-Math.sin(yaw)*1.1,1.45+pitch,-PZ-Math.sin(yaw)*.45-Math.cos(yaw)*1.1);
+    bits=bits.filter(b=>(b.t-=dt)>0);
+    for(const b of bits){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy-=12*dt;part(fx,cube,'#b00d0d',.09,.09,.09,b.x,b.y,-b.z)}
+  }
+  u.torso.rotation.x=moving?-.12:Math.sin(clock*2)*.02;
+  for(const o of [...zg.children])if(state!=='play'||!z.includes(o.userData.m))zg.remove(o);
+  if(state==='play')for(const m of z){
+    const o=m.o&&m.o.parent?m.o:(m.o=makeZombie(m)),v=o.userData,s=Math.sin(m.t*5);
+    o.position.set(m.x,Math.abs(s)*.04,-m.z);o.rotation.y=Math.atan2(me-m.x,m.z-PZ);
+    v.legL.rotation.x=s*.5;v.legR.rotation.x=-s*.35;
+    v.armL.rotation.x=1.5+s*.15;v.armR.rotation.x=1.3-s*.2;v.torso.rotation.z=s*.07;
+  }
+  
+  // कैमरा बंदे के कंधे के पीछे, जिधर आप देखें उधर
+  const py=state==='play'?pitch:0,yw=state==='play'?yaw:0;
+  const f=new T.Vector3(-Math.sin(yw)*Math.cos(py),Math.sin(py),-Math.cos(yw)*Math.cos(py));
+  cam.position.set(state==='play'?me:0,1.95,-PZ).addScaledVector(f,-3.2);
+  cam.position.x+=Math.cos(yw)*.6;cam.position.z-=Math.sin(yw)*.6;
+  cam.position.y=Math.max(.4,cam.position.y+(moving?Math.abs(Math.sin(clock*10))*.04:0));
+  cam.lookAt(cam.position.clone().add(f));cam.updateMatrixWorld();
+  bushes.position.z=((dist%3)+3)%3;
+  // फ़ोन धीमा पड़े तो रेज़ोल्यूशन अपने आप घटाएँ
+  if(dt>0)fps+=(1/dt-fps)*.05;
+  slow=fps<45?slow+dt:0;
+  if(slow>2&&ratio>1){ratio=1;ren.setPixelRatio(1);resize();slow=0}
+  ren.render(scene,cam);
+  if(state==='menu'){phero.rotation.y=Math.PI+Math.sin(clock)*.7;pren.render(pscene,pcam)}
+}
+resize();menu('');requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
